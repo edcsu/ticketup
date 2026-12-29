@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TicketUp.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TicketUp.SharedKernel\TicketUp.SharedKernel.csproj" />
+    <ProjectReference Include="..\TicketUp.Users.Contracts\TicketUp.Users.Contracts.csproj" />
+    <ProjectReference Include="..\TicketUp.Organizers.Contracts\TicketUp.Organizers.Contracts.csproj" />
+    <ProjectReference Include="..\TicketUp.Events.Contracts\TicketUp.Events.Contracts.csproj" />
+    <ProjectReference Include="..\TicketUp.Ticketing.Contracts\TicketUp.Ticketing.Contracts.csproj" />
+    <ProjectReference Include="..\TicketUp.Payments.Contracts\TicketUp.Payments.Contracts.csproj" />
+  </ItemGroup>
+</Project>

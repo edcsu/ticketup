@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\TicketUp.SharedKernel\TicketUp.SharedKernel.csproj" />
+    <ProjectReference Include="..\TicketUp.Organizers.Contracts\TicketUp.Organizers.Contracts.csproj" />
+  </ItemGroup>
+</Project>
