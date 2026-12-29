@@ -30,7 +30,7 @@ public sealed class OutboxInterceptor(TimeProvider clock) : SaveChangesIntercept
             {
                 db.Set<OutboxMessage>().Add(new OutboxMessage
                 {
-                    Id = e.EventId,
+                    Id = e.MessageId,
                     Type = e.GetType().FullName!,
                     Payload = JsonSerializer.Serialize(e, e.GetType()),
                     OccurredAtUtc = now,

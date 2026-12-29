@@ -20,11 +20,11 @@ public abstract class InboxHandler<TEvent, TContext>(TContext db) : INotificatio
         var name = GetType().Name;
 
         await using var tx = await Db.Database.BeginTransactionAsync(ct);
-        if (await Db.Set<InboxMessage>().AnyAsync(m => m.EventId == e.EventId && m.Handler == name, ct)) return;
+        if (await Db.Set<InboxMessage>().AnyAsync(m => m.MessageId == e.MessageId && m.Handler == name, ct)) return;
 
         await HandleAsync(e, ct);
 
-        Db.Set<InboxMessage>().Add(new InboxMessage { EventId = e.EventId, Handler = name, ProcessedAtUtc = DateTime.UtcNow });
+        Db.Set<InboxMessage>().Add(new InboxMessage { MessageId = e.MessageId, Handler = name, ProcessedAtUtc = DateTime.UtcNow });
         await Db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         await AfterCommitAsync(e, ct);

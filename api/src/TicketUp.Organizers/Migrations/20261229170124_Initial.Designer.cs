@@ -6,14 +6,14 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using TicketUp.FeatureFlags;
+using TicketUp.Organizers;
 
 #nullable disable
 
-namespace TicketUp.FeatureFlags.Migrations
+namespace TicketUp.Organizers.Migrations
 {
-    [DbContext(typeof(FeatureFlagsDbContext))]
-    [Migration("20261229165141_Initial")]
+    [DbContext(typeof(OrganizersDbContext))]
+    [Migration("20261229170124_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -21,17 +21,149 @@ namespace TicketUp.FeatureFlags.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasDefaultSchema("features")
+                .HasDefaultSchema("organizers")
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
-            modelBuilder.Entity("TicketUp.FeatureFlags.FeatureFlag", b =>
+            modelBuilder.Entity("TicketUp.Organizers.Invite", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTime?>("AcceptedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at_utc");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("email");
+
+                    b.PrimitiveCollection<List<Guid>>("EventIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("event_ids");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at_utc");
+
+                    b.Property<Guid>("OrganizerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organizer_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("role");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_invites");
+
+                    b.HasIndex("OrganizerId")
+                        .HasDatabaseName("ix_invites_organizer_id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_invites_token_hash");
+
+                    b.ToTable("invites", "organizers");
+                });
+
+            modelBuilder.Entity("TicketUp.Organizers.Member", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.PrimitiveCollection<List<Guid>>("EventIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("event_ids");
+
+                    b.Property<Guid>("OrganizerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organizer_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("role");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_members");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_members_user_id");
+
+                    b.HasIndex("OrganizerId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_members_organizer_id_user_id");
+
+                    b.ToTable("members", "organizers");
+                });
+
+            modelBuilder.Entity("TicketUp.Organizers.Organizer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContactEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("contact_email");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone")
@@ -48,16 +180,6 @@ namespace TicketUp.FeatureFlags.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("name");
 
-                    b.Property<int>("Percentage")
-                        .HasColumnType("integer")
-                        .HasColumnName("percentage");
-
-                    b.Property<string>("State")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("state");
-
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at_utc");
@@ -66,19 +188,10 @@ namespace TicketUp.FeatureFlags.Migrations
                         .HasColumnType("text")
                         .HasColumnName("updated_by");
 
-                    b.PrimitiveCollection<List<Guid>>("UserIds")
-                        .IsRequired()
-                        .HasColumnType("uuid[]")
-                        .HasColumnName("user_ids");
-
                     b.HasKey("Id")
-                        .HasName("pk_flags");
+                        .HasName("pk_organizers");
 
-                    b.HasIndex("Name")
-                        .IsUnique()
-                        .HasDatabaseName("ix_flags_name");
-
-                    b.ToTable("flags", "features");
+                    b.ToTable("organizers", "organizers");
                 });
 
             modelBuilder.Entity("TicketUp.SharedKernel.Audit.AuditTrail", b =>
@@ -144,9 +257,9 @@ namespace TicketUp.FeatureFlags.Migrations
 
             modelBuilder.Entity("TicketUp.SharedKernel.Outbox.InboxMessage", b =>
                 {
-                    b.Property<Guid>("EventId")
+                    b.Property<Guid>("MessageId")
                         .HasColumnType("uuid")
-                        .HasColumnName("event_id");
+                        .HasColumnName("message_id");
 
                     b.Property<string>("Handler")
                         .HasColumnType("text")
@@ -156,10 +269,10 @@ namespace TicketUp.FeatureFlags.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at_utc");
 
-                    b.HasKey("EventId", "Handler")
+                    b.HasKey("MessageId", "Handler")
                         .HasName("pk_inbox_messages");
 
-                    b.ToTable("inbox_messages", "features");
+                    b.ToTable("inbox_messages", "organizers");
                 });
 
             modelBuilder.Entity("TicketUp.SharedKernel.Outbox.OutboxMessage", b =>
@@ -209,7 +322,27 @@ namespace TicketUp.FeatureFlags.Migrations
                         .HasDatabaseName("ix_outbox_messages_next_attempt_at_utc")
                         .HasFilter("processed_at_utc is null and not parked");
 
-                    b.ToTable("outbox_messages", "features");
+                    b.ToTable("outbox_messages", "organizers");
+                });
+
+            modelBuilder.Entity("TicketUp.Organizers.Invite", b =>
+                {
+                    b.HasOne("TicketUp.Organizers.Organizer", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_invites_organizers_organizer_id");
+                });
+
+            modelBuilder.Entity("TicketUp.Organizers.Member", b =>
+                {
+                    b.HasOne("TicketUp.Organizers.Organizer", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_members_organizers_organizer_id");
                 });
 #pragma warning restore 612, 618
         }

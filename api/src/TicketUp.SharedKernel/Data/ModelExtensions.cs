@@ -25,7 +25,7 @@ public static class ModelExtensions
         model.Entity<InboxMessage>(b =>
         {
             b.ToTable("inbox_messages");
-            b.HasKey(x => new { x.EventId, x.Handler });
+            b.HasKey(x => new { x.MessageId, x.Handler });
         });
 
         model.Entity<AuditTrail>(b =>

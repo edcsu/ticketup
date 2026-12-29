@@ -18,7 +18,7 @@ public class OutboxMessage
 /// <summary>Remembers which handler already dealt with which event, so repeats do nothing.</summary>
 public class InboxMessage
 {
-    public Guid EventId { get; set; }
+    public Guid MessageId { get; set; }
     public required string Handler { get; set; }
     public DateTime ProcessedAtUtc { get; set; }
 }

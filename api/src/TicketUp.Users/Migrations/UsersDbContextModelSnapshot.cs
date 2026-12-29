@@ -271,9 +271,9 @@ namespace TicketUp.Users.Migrations
 
             modelBuilder.Entity("TicketUp.SharedKernel.Outbox.InboxMessage", b =>
                 {
-                    b.Property<Guid>("EventId")
+                    b.Property<Guid>("MessageId")
                         .HasColumnType("uuid")
-                        .HasColumnName("event_id");
+                        .HasColumnName("message_id");
 
                     b.Property<string>("Handler")
                         .HasColumnType("text")
@@ -283,7 +283,7 @@ namespace TicketUp.Users.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at_utc");
 
-                    b.HasKey("EventId", "Handler")
+                    b.HasKey("MessageId", "Handler")
                         .HasName("pk_inbox_messages");
 
                     b.ToTable("inbox_messages", "users");

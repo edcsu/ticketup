@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace TicketUp.Auditing.Migrations
+namespace TicketUp.Events.Migrations
 {
     /// <inheritdoc />
     public partial class Initial : Migration
@@ -12,45 +12,50 @@ namespace TicketUp.Auditing.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.EnsureSchema(
-                name: "audit");
+                name: "events");
 
             migrationBuilder.CreateTable(
-                name: "audit_trails",
-                schema: "audit",
+                name: "events",
+                schema: "events",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
-                    user_id = table.Column<Guid>(type: "uuid", nullable: true),
-                    trail_type = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
-                    date_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
-                    entity_name = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
-                    primary_key = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
-                    old_values = table.Column<string>(type: "jsonb", nullable: false),
-                    new_values = table.Column<string>(type: "jsonb", nullable: false),
-                    changed_columns = table.Column<string>(type: "jsonb", nullable: false)
+                    organizer_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    name = table.Column<string>(type: "character varying(150)", maxLength: 150, nullable: false),
+                    description = table.Column<string>(type: "character varying(5000)", maxLength: 5000, nullable: false),
+                    venue = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    starts_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    ends_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    currency = table.Column<string>(type: "character varying(3)", maxLength: 3, nullable: false),
+                    status = table.Column<string>(type: "character varying(40)", maxLength: 40, nullable: false),
+                    cover_id = table.Column<Guid>(type: "uuid", nullable: true),
+                    created_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false),
+                    updated_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: true),
+                    created_by = table.Column<string>(type: "text", nullable: false),
+                    updated_by = table.Column<string>(type: "text", nullable: true)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_audit_trails", x => x.id);
+                    table.PrimaryKey("pk_events", x => x.id);
                 });
 
             migrationBuilder.CreateTable(
                 name: "inbox_messages",
-                schema: "audit",
+                schema: "events",
                 columns: table => new
                 {
-                    event_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    message_id = table.Column<Guid>(type: "uuid", nullable: false),
                     handler = table.Column<string>(type: "text", nullable: false),
                     processed_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_inbox_messages", x => new { x.event_id, x.handler });
+                    table.PrimaryKey("pk_inbox_messages", x => new { x.message_id, x.handler });
                 });
 
             migrationBuilder.CreateTable(
                 name: "outbox_messages",
-                schema: "audit",
+                schema: "events",
                 columns: table => new
                 {
                     id = table.Column<Guid>(type: "uuid", nullable: false),
@@ -69,20 +74,20 @@ namespace TicketUp.Auditing.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "ix_audit_trails_date_utc",
-                schema: "audit",
-                table: "audit_trails",
-                column: "date_utc");
+                name: "ix_events_organizer_id",
+                schema: "events",
+                table: "events",
+                column: "organizer_id");
 
             migrationBuilder.CreateIndex(
-                name: "ix_audit_trails_entity_name_primary_key",
-                schema: "audit",
-                table: "audit_trails",
-                columns: new[] { "entity_name", "primary_key" });
+                name: "ix_events_status_starts_at_utc",
+                schema: "events",
+                table: "events",
+                columns: new[] { "status", "starts_at_utc" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_outbox_messages_next_attempt_at_utc",
-                schema: "audit",
+                schema: "events",
                 table: "outbox_messages",
                 column: "next_attempt_at_utc",
                 filter: "processed_at_utc is null and not parked");
@@ -92,16 +97,16 @@ namespace TicketUp.Auditing.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "audit_trails",
-                schema: "audit");
+                name: "events",
+                schema: "events");
 
             migrationBuilder.DropTable(
                 name: "inbox_messages",
-                schema: "audit");
+                schema: "events");
 
             migrationBuilder.DropTable(
                 name: "outbox_messages",
-                schema: "audit");
+                schema: "events");
         }
     }
 }

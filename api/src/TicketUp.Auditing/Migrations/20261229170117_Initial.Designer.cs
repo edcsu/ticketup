@@ -12,7 +12,7 @@ using TicketUp.Auditing;
 namespace TicketUp.Auditing.Migrations
 {
     [DbContext(typeof(AuditingDbContext))]
-    [Migration("20261229165139_Initial")]
+    [Migration("20261229170117_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -86,9 +86,9 @@ namespace TicketUp.Auditing.Migrations
 
             modelBuilder.Entity("TicketUp.SharedKernel.Outbox.InboxMessage", b =>
                 {
-                    b.Property<Guid>("EventId")
+                    b.Property<Guid>("MessageId")
                         .HasColumnType("uuid")
-                        .HasColumnName("event_id");
+                        .HasColumnName("message_id");
 
                     b.Property<string>("Handler")
                         .HasColumnType("text")
@@ -98,7 +98,7 @@ namespace TicketUp.Auditing.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("processed_at_utc");
 
-                    b.HasKey("EventId", "Handler")
+                    b.HasKey("MessageId", "Handler")
                         .HasName("pk_inbox_messages");
 
                     b.ToTable("inbox_messages", "audit");

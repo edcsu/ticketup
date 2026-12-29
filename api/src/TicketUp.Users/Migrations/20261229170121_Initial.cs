@@ -35,13 +35,13 @@ namespace TicketUp.Users.Migrations
                 schema: "users",
                 columns: table => new
                 {
-                    event_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    message_id = table.Column<Guid>(type: "uuid", nullable: false),
                     handler = table.Column<string>(type: "text", nullable: false),
                     processed_at_utc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("pk_inbox_messages", x => new { x.event_id, x.handler });
+                    table.PrimaryKey("pk_inbox_messages", x => new { x.message_id, x.handler });
                 });
 
             migrationBuilder.CreateTable(
