@@ -9,6 +9,7 @@ using TicketUp.Events.Contracts;
 using TicketUp.Organizers.Contracts;
 using TicketUp.SharedKernel;
 using TicketUp.SharedKernel.Http;
+using TicketUp.Ticketing.Contracts;
 
 namespace TicketUp.Events.Endpoints;
 
@@ -68,7 +69,7 @@ internal sealed class UpdateEventValidator : AbstractValidator<UpdateEventComman
     public UpdateEventValidator() => RuleFor(x => x.Details).SetValidator(new EventRequestValidator()).OverridePropertyName("");
 }
 
-internal sealed class UpdateEventHandler(EventsDbContext db, IEventAccess access, ILiveUpdates live, TimeProvider clock) : IRequestHandler<UpdateEventCommand, Result>
+internal sealed class UpdateEventHandler(EventsDbContext db, IEventAccess access, ISender sender, ILiveUpdates live, TimeProvider clock) : IRequestHandler<UpdateEventCommand, Result>
 {
     public async Task<Result> Handle(UpdateEventCommand request, CancellationToken ct)
     {
@@ -85,6 +86,12 @@ internal sealed class UpdateEventHandler(EventsDbContext db, IEventAccess access
         // Organizers are paid after the end date, so it can't be moved into the past or changed once it's over.
         if (ends != e.EndsAtUtc && (ends <= now || e.EndsAtUtc <= now))
             return Result.Invalid(ResultMapping.Error("endsAt", e.EndsAtUtc <= now ? "This event is over, so its dates can't change." : "The event must end in the future."));
+
+        if (details.Currency is { } currency && currency != e.Currency)
+        {
+            var changed = await sender.Send(new SetEventCurrencyCommand(e.Id, currency), ct);
+            if (!changed.IsSuccess) return changed;
+        }
 
         var plansChanged = e.Status == EventStatus.Published && (starts != e.StartsAtUtc || ends != e.EndsAtUtc || details.Venue.Trim() != e.Venue);
         e.Name = details.Name.Trim();

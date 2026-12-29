@@ -8,14 +8,16 @@ using TicketUp.Events.Contracts;
 using TicketUp.Organizers.Contracts;
 using TicketUp.SharedKernel;
 using TicketUp.SharedKernel.Http;
+using TicketUp.Ticketing.Contracts;
 
 namespace TicketUp.Events.Endpoints;
 
 public enum EventTime { Upcoming, Past, All }
 
+/// <param name="LowestPrice">Empty if there are no ticket types yet.</param>
 public sealed record EventListItem(
     Guid Id, Guid OrganizerId, string OrganizerName, string Name, string Venue, DateTime StartsAtUtc, DateTime EndsAtUtc,
-    string Currency, EventStatus Status, Guid? CoverId);
+    string Currency, EventStatus Status, Guid? CoverId, long? LowestPrice, bool SoldOut);
 
 public sealed record EventResponse(
     Guid Id, Guid OrganizerId, string OrganizerName, string OrganizerEmail, string Name, string Description, string Venue,
@@ -54,9 +56,11 @@ internal sealed class ListEventsHandler(EventsDbContext db, IOrganizerAccess acc
 
         var page = await query.ToPagedAsync(request.Page, request.PageSize, ct);
         var organizers = await sender.Send(new GetOrganizersQuery([.. page.Items.Select(e => e.OrganizerId).Distinct()]), ct);
+        var sales = await sender.Send(new GetSalesInfoQuery([.. page.Items.Select(e => e.Id)]), ct);
         return new PagedList<EventListItem>(
             [.. page.Items.Select(e => new EventListItem(e.Id, e.OrganizerId, organizers.GetValueOrDefault(e.OrganizerId)?.Name ?? "",
-                e.Name, e.Venue, e.StartsAtUtc, e.EndsAtUtc, e.Currency, e.Status, e.CoverId))],
+                e.Name, e.Venue, e.StartsAtUtc, e.EndsAtUtc, e.Currency, e.Status, e.CoverId,
+                sales.GetValueOrDefault(e.Id)?.LowestPrice, sales.GetValueOrDefault(e.Id)?.SoldOut ?? false))],
             page.Page, page.PageSize, page.Total);
     }
 }
