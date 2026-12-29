@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NetPdfKit.Core" />
+    <PackageReference Include="NetPdfKit.Barcodes" />
+    <PackageReference Include="CsvHelper" />
+    <PackageReference Include="SpreadCheetah" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TicketUp.SharedKernel\TicketUp.SharedKernel.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TicketUp.Tests" />
+  </ItemGroup>
+</Project>
