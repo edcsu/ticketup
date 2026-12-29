@@ -102,6 +102,7 @@ export Payments__Providers__1=Paystack Payments__Paystack__SecretKey=sk_test_...
 |---|---|---|---|
 | `Paystack` | KES, USD | `SecretKey` | `/webhooks/paystack` |
 | `Flutterwave` | UGX, KES, USD, XOF | `SecretKey`, `WebhookHash` (this is their v3 API) | `/webhooks/flutterwave` |
+| `Stripe` | UGX, KES, USD, XOF | `SecretKey`, `WebhookSecret` | `/webhooks/stripe`. Pick the `checkout.session` events |
 | `Wave` | XOF | `ApiKey`, `WebhookSecret` (pick "signing secret"). `SigningSecret` if your key uses request signing, `Currency` | `/webhooks/wave` |
 | `Mtn` | UGX | `Collection:SubscriptionKey`, `Collection:ApiUser`, `Collection:ApiKey`. For refunds, the same three under `Disbursement` | sent with each payment |
 | `Airtel` | UGX | `ClientId`, `ClientSecret` | `/webhooks/airtel` |
@@ -115,6 +116,7 @@ Good to know:
 - Wave only works when `Web:BaseUrl` starts with `https`.
 - Providers can't reach `localhost`. Without callbacks the app still checks payments by itself, but M-Pesa refunds do need them.
 - Airtel, Wave and M-Pesa refunds only cover a whole payment. Part refunds go to the admin list, to be paid by hand.
+- Stripe only opens accounts in some countries. Check yours at [stripe.com/global](https://stripe.com/global) first.
 - Flutterwave needs part refunds switched on in its dashboard.
 
 ### Sending real texts

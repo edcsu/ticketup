@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net.Http.Headers;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
@@ -69,20 +68,11 @@ internal sealed class WaveProvider(HttpClient http, WaveSettings settings, TimeP
 
     public async Task<Callback?> ReadCallbackAsync(HttpRequest request, CancellationToken ct)
     {
-        // Looks like: t=1639081943,v1=abc,v1=def. There can be several signatures while a secret is being changed.
-        var parts = request.Headers["Wave-Signature"].ToString().Split(',', StringSplitOptions.TrimEntries);
-        var time = parts.FirstOrDefault(p => p.StartsWith("t=", StringComparison.Ordinal))?[2..];
-        if (!long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)) return null;
-        if (Math.Abs(clock.GetUtcNow().ToUnixTimeSeconds() - seconds) > 300) return null; // Someone may be replaying an old one.
-
         var body = await request.ReadBodyAsync(ct);
-        var expected = Sign(settings.WebhookSecret, time, body);
-        if (!parts.Any(p => p.StartsWith("v1=", StringComparison.Ordinal) && ProviderCalls.SameSecret(p[3..], expected))) return null;
-        return new Callback(ProviderCalls.Parse(body).Text("data", "client_reference"));
+        return ProviderCalls.HasGoodSignature(request.Headers["Wave-Signature"].ToString(), settings.WebhookSecret, "", body, clock)
+            ? new Callback(ProviderCalls.Parse(body).Text("data", "client_reference"))
+            : null;
     }
-
-    private static string Sign(string secret, string time, byte[] body)
-        => Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(time).Concat(body).ToArray()));
 
     private Task<Reply> CallAsync(HttpMethod method, string path, string? body, CancellationToken ct)
         => http.CallAsync(method, settings.BaseUrl + path, body, h =>
@@ -90,6 +80,6 @@ internal sealed class WaveProvider(HttpClient http, WaveSettings settings, TimeP
             h.Authorization = new AuthenticationHeaderValue("Bearer", settings.ApiKey);
             if (settings.SigningSecret is not { } secret) return;
             var time = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-            h.Add("Wave-Signature", $"t={time},v1={Sign(secret, time, Encoding.UTF8.GetBytes(body ?? ""))}");
+            h.Add("Wave-Signature", $"t={time},v1={ProviderCalls.Sign(secret, time, Encoding.UTF8.GetBytes(body ?? ""))}");
         }, ct);
 }

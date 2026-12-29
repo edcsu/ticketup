@@ -32,7 +32,7 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
 
     private static readonly Dictionary<string, (string Currency, string? Phone)> Providers = new()
     {
-        ["Paystack"] = ("KES", null), ["Flutterwave"] = ("UGX", null), ["Wave"] = ("XOF", null),
+        ["Paystack"] = ("KES", null), ["Flutterwave"] = ("UGX", null), ["Wave"] = ("XOF", null), ["Stripe"] = ("UGX", null),
         ["Mtn"] = ("UGX", "+256770123456"), ["Airtel"] = ("UGX", "+256750123456"), ["Mpesa"] = ("KES", "+254700123456")
     };
 
@@ -40,13 +40,13 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
 
     private sealed record Sale(string Provider, Person Owner, Person Buyer, Guid Order, HttpResponseMessage Answer);
 
-    private async Task<Sale> StartAsync(string provider, long price = 20_000, int quantity = 1, string? phone = null)
+    private async Task<Sale> StartAsync(string provider, long price = 20_000, int quantity = 1, string? phone = null, string? currency = null)
     {
         var admin = await app.AdminAsync();
         await (await admin.Client.PutAsJsonAsync($"/api/v1/admin/features/Payments.{provider}", new { state = "On" })).ShouldBeAsync(200);
-        var (currency, normalPhone) = Providers[provider];
+        var (normalCurrency, normalPhone) = Providers[provider];
         var owner = await app.NewPersonAsync();
-        var eventId = await app.NewEventAsync(owner, await owner.NewOrganizerAsync(), currency: currency);
+        var eventId = await app.NewEventAsync(owner, await owner.NewOrganizerAsync(), currency: currency ?? normalCurrency);
         var type = await owner.AddTypeAsync(eventId, price: price);
         var buyer = await app.NewPersonAsync();
         var order = await buyer.HoldAsync(eventId, (type, quantity));
@@ -55,10 +55,10 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
 
     private async Task<FakeCharge> ChargeAsync(Sale sale)
     {
-        if (sale.Provider == "Mpesa" && await app.QueryAsync<object>($"select provider_reference from payments.payments where order_id = '{sale.Order}'") is DBNull)
+        if (sale.Provider is "Mpesa" or "Stripe" && await app.QueryAsync<object>($"select provider_reference from payments.payments where order_id = '{sale.Order}'") is DBNull)
         {
             var id = await app.QueryAsync<Guid>($"select id from payments.payments where order_id = '{sale.Order}'");
-            return app.Fake.Charges.Single(c => c.CallbackUrl?.Contains(id.ToString()) == true);
+            return app.Fake.Charges.Single(c => c.CallbackUrl?.Contains(id.ToString()) == true || c.OurId == id.ToString());
         }
         var reference = await app.QueryAsync<string>($"select provider_reference from payments.payments where order_id = '{sale.Order}'");
         return app.Fake.Charges.Single(c => c.Reference == reference);
@@ -91,8 +91,8 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
         var sale = await StartAsync(provider);
         var payment = await sale.Answer.ReadAsync<PaymentResponse>();
         var charge = await ChargeAsync(sale);
-        // KES 200.00 is 20000 cents for Paystack and 200 for the others. UGX and XOF have no cents.
-        charge.Amount.ShouldBe(provider == "Mpesa" ? 200 : 20_000);
+        // KES 200.00 is 20000 cents for Paystack and 200 for M-Pesa. UGX and XOF have no cents, but Stripe wants UGX times 100.
+        charge.Amount.ShouldBe(provider switch { "Mpesa" => 200, "Stripe" => 2_000_000, _ => 20_000 });
         if (charge.Phone is null) payment.RedirectUrl.ShouldNotBeNull().ShouldStartWith("https://"); else payment.RedirectUrl.ShouldBeNull();
 
         await CallBackAsync(charge); // Says it's paid, but it isn't yet.
@@ -108,20 +108,21 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
     [Theory, MemberData(nameof(All))]
     public async Task A_lost_callback_or_a_lost_first_answer_loses_no_money(string provider)
     {
-        app.Fake.LoseNextAnswerTo = provider switch { "Paystack" => "/initialize", "Flutterwave" => "/payments", "Wave" => "/sessions", "Mtn" => "/requesttopay", "Airtel" => "/merchant/", _ => "/stkpush/" };
+        app.Fake.LoseNextAnswerTo = provider switch { "Paystack" => "/initialize", "Flutterwave" => "/payments", "Wave" or "Stripe" => "/sessions", "Mtn" => "/requesttopay", "Airtel" => "/merchant/", _ => "/stkpush/" };
         var sale = await StartAsync(provider);
         await sale.Answer.ShouldBeAsync(200);
         (await StatusAsync(sale)).ShouldBe(PaymentStatus.Pending);
 
         var charge = await ChargeAsync(sale);
         charge.State = "paid";
-        // Safaricom picks its own reference. If we never heard it, only the callback can tell us.
-        if (provider == "Mpesa") await CallBackAsync(charge); else await CheckNowAsync(sale);
+        // Safaricom and Stripe pick their own reference. If we never heard it, only the callback can tell us.
+        if (provider is "Mpesa" or "Stripe") await CallBackAsync(charge); else await CheckNowAsync(sale);
         await sale.Buyer.UntilStatusAsync(sale.Order, OrderStatus.Completed);
     }
 
     [Theory]
     [InlineData("Wave", "expired", "ran out of time")]
+    [InlineData("Stripe", "expired", "ran out of time")]
     [InlineData("Mtn", "failed", "isn't enough money")]
     [InlineData("Airtel", "failed", "isn't enough money")]
     [InlineData("Airtel", "expired", "Nobody approved")]
@@ -148,7 +149,7 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
         await sale.Buyer.UntilStatusAsync(sale.Order, OrderStatus.Completed);
     }
 
-    [Theory, InlineData("Paystack"), InlineData("Flutterwave"), InlineData("Wave"), InlineData("Mtn")]
+    [Theory, InlineData("Paystack"), InlineData("Flutterwave"), InlineData("Wave"), InlineData("Stripe"), InlineData("Mtn")]
     public async Task A_wrong_amount_gives_no_tickets(string provider)
     {
         var sale = await StartAsync(provider);
@@ -160,17 +161,17 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
         (await sale.Buyer.OrderAsync(sale.Order)).Tickets.ShouldBeEmpty();
     }
 
-    [Theory, InlineData("Paystack"), InlineData("Flutterwave"), InlineData("Wave"), InlineData("Mpesa")]
+    [Theory, InlineData("Paystack"), InlineData("Flutterwave"), InlineData("Wave"), InlineData("Stripe"), InlineData("Mpesa")]
     public async Task Faked_callbacks_are_turned_away(string provider)
     {
         var charge = await ChargeAsync(await StartAsync(provider));
         await (await app.CreateClient().SendAsync(FakeProviders.Callback(charge, genuine: false))).ShouldBeAsync(401);
     }
 
-    [Fact]
-    public async Task An_old_wave_callback_cannot_be_replayed()
+    [Theory, InlineData("Wave"), InlineData("Stripe")]
+    public async Task An_old_callback_cannot_be_replayed(string provider)
     {
-        var charge = await ChargeAsync(await StartAsync("Wave"));
+        var charge = await ChargeAsync(await StartAsync(provider));
         var request = FakeProviders.Callback(charge);
         var client = app.CreateClient();
         app.Clock.Advance(TimeSpan.FromMinutes(6));
@@ -226,7 +227,14 @@ public class ProviderTests(ProviderTests.App app) : IClassFixture<ProviderTests.
         await Wait.UntilAsync(async () => await RefundStatusAsync(sale) != "Pending", "the refund to be sent");
         await TryRefundNowAsync(sale);
         await admin.UntilRefundAsync(sale.Order, RefundStatus.Done);
-        RefundsFor(charge).Single().Amount.ShouldBe(20_000);
+        RefundsFor(charge).Single().Amount.ShouldBe(provider == "Stripe" ? 2_000_000 : 20_000);
+    }
+
+    [Theory, InlineData("USD"), InlineData("XOF")]
+    public async Task Stripe_takes_other_currencies_as_they_are(string currency)
+    {
+        var sale = await StartAsync("Stripe", currency: currency);
+        (await ChargeAsync(sale)).Amount.ShouldBe(20_000);
     }
 
     [Fact]

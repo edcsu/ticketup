@@ -19,6 +19,8 @@ public sealed class FakeCharge
     public required decimal Amount { get; set; }
     public string? Phone { get; init; }
     public string? CallbackUrl { get; init; }
+    /// <summary>Our own ID for the payment, for providers that pick their own reference.</summary>
+    public string? OurId { get; init; }
     public string State { get; set; } = "waiting"; // waiting, paid, failed, expired
     public int Number { get; } = RandomNumberGenerator.GetInt32(1000, int.MaxValue);
     public string Receipt { get; } = RandomNumberGenerator.GetHexString(10);
@@ -56,6 +58,7 @@ public sealed class FakeProviders : HttpMessageHandler
     {
         ["Payments:Providers:1"] = "Paystack", ["Payments:Providers:2"] = "Flutterwave", ["Payments:Providers:3"] = "Wave",
         ["Payments:Providers:4"] = "Mtn", ["Payments:Providers:5"] = "Airtel", ["Payments:Providers:6"] = "Mpesa",
+        ["Payments:Providers:7"] = "Stripe", ["Payments:Stripe:SecretKey"] = "sk_test_2", ["Payments:Stripe:WebhookSecret"] = "stripe-hook",
         ["Payments:CallbackBaseUrl"] = CallbackBase,
         ["Payments:Paystack:SecretKey"] = "sk_test_1",
         ["Payments:Flutterwave:SecretKey"] = "FLWSECK_TEST-1", ["Payments:Flutterwave:WebhookHash"] = "flutter-hash",
@@ -77,6 +80,7 @@ public sealed class FakeProviders : HttpMessageHandler
             "api.paystack.co" => Paystack(call),
             "api.flutterwave.com" => Flutterwave(call),
             "api.wave.com" => Wave(call),
+            "api.stripe.com" => Stripe(call),
             "sandbox.momodeveloper.mtn.com" => Mtn(call),
             "openapiuat.airtel.africa" => Airtel(call),
             "sandbox.safaricom.co.ke" => Mpesa(call),
@@ -199,6 +203,38 @@ public sealed class FakeProviders : HttpMessageHandler
         return (404, new { message = "Not found" });
     }
 
+    private (int, object?) Stripe(Call call)
+    {
+        if (!call.Has("Bearer", "sk_test_2")) return BadKeys;
+        static object Show(FakeCharge c) => new
+        {
+            id = c.Reference, @object = "checkout.session", amount_total = c.Amount, currency = c.Currency, payment_intent = c.State == "paid" ? $"pi_{c.Receipt}" : null, url = "https://checkout.stripe.com/x",
+            status = c.State switch { "paid" => "complete", "expired" => "expired", _ => "open" }, payment_status = c.State == "paid" ? "paid" : "unpaid"
+        };
+        static object ShowRefund(FakeRefund r) => new { id = r.Id, amount = r.Amount, status = r.State switch { "paid" => "succeeded", "failed" => "failed", _ => "pending" }, metadata = new { ticketup_refund = r.Note } };
+        var form = HttpUtility.ParseQueryString(call.Text);
+        switch (call.Route)
+        {
+            case "POST /v1/checkout/sessions":
+                var closesIn = long.Parse(form["expires_at"]!) - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var amount = long.Parse(form["line_items[0][price_data][unit_amount]"]!);
+                var currency = form["line_items[0][price_data][currency]"]!;
+                if (closesIn is < 1800 or > 86400 || currency != currency.ToLowerInvariant() || (currency == "ugx" && amount % 100 != 0) || form["mode"] != "payment" || call.Header("Idempotency-Key") is null)
+                    return (400, new { error = new { message = "Invalid request" } });
+                var charge = new FakeCharge { Provider = "Stripe", Reference = $"cs_test_{RandomNumberGenerator.GetHexString(12)}", Amount = amount, Currency = currency, OurId = form["client_reference_id"] };
+                Charges.Add(charge);
+                return (200, Show(charge));
+            case "GET /v1/refunds":
+                return (200, new { data = Refunds.Where(r => $"pi_{r.Charge.Receipt}" == call.Query("payment_intent")).Select(ShowRefund) });
+            case "POST /v1/refunds":
+                return (200, ShowRefund(AddRefund(Charges.Single(c => $"pi_{c.Receipt}" == form["payment_intent"]), long.Parse(form["amount"]!), form["metadata[ticketup_refund]"])));
+            case var route when route.StartsWith("GET /v1/refunds/"):
+                return (200, ShowRefund(Refunds.Single(r => r.Id == call.Last)));
+            default:
+                return Find("Stripe", call.Last) is { } found ? (200, Show(found)) : (404, new { error = new { message = "No such checkout.session" } });
+        }
+    }
+
     private (int, object?) Mtn(Call call)
     {
         var isSend = call.Path.StartsWith("/disbursement/");
@@ -299,6 +335,7 @@ public sealed class FakeProviders : HttpMessageHandler
             "Paystack" => new { @event = "charge.success", data = new { reference = charge.Reference, status = "success" } },
             "Flutterwave" => new { @event = "charge.completed", data = new { tx_ref = charge.Reference, status = "successful" } },
             "Wave" => new { type = "checkout.session.completed", data = new { client_reference = charge.Reference, payment_status = "succeeded" } },
+            "Stripe" => new { type = "checkout.session.completed", data = new { @object = new { @object = "checkout.session", id = charge.Reference, client_reference_id = charge.OurId } } },
             "Mtn" => new { externalId = charge.Reference, status = "SUCCESSFUL" },
             "Airtel" => new { transaction = new { id = charge.Reference, status_code = "TS", airtel_money_id = charge.Receipt } },
             _ => new { Body = new { stkCallback = new { CheckoutRequestID = charge.Reference, ResultCode = 0, CallbackMetadata = new { Item = new object[] { new { Name = "Amount", Value = charge.Amount }, new { Name = "MpesaReceiptNumber", Value = charge.Receipt } } } } } }
@@ -309,6 +346,10 @@ public sealed class FakeProviders : HttpMessageHandler
         {
             case "Paystack": request.Headers.Add("x-paystack-signature", Convert.ToHexStringLower(HMACSHA512.HashData(Encoding.UTF8.GetBytes(genuine ? "sk_test_1" : "guess"), Encoding.UTF8.GetBytes(text)))); break;
             case "Flutterwave": request.Headers.Add("verif-hash", genuine ? "flutter-hash" : "guess"); break;
+            case "Stripe":
+                var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                request.Headers.Add("Stripe-Signature", $"t={now},v1={Hmac(genuine ? "stripe-hook" : "guess", $"{now}.{text}")}");
+                break;
             case "Wave":
                 var time = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
                 request.Headers.Add("Wave-Signature", $"t={time},v1={Hmac(genuine ? "wave-hook" : "guess", time + text)}");

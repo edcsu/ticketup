@@ -26,7 +26,8 @@ internal static class ProviderCalls
     public static async Task<Reply> CallAsync(this HttpClient http, HttpMethod method, string url, object? body, Action<HttpRequestHeaders> headers, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, url);
-        if (body is string text) request.Content = new StringContent(text, Encoding.UTF8, "application/json");
+        if (body is HttpContent ready) request.Content = ready;
+        else if (body is string text) request.Content = new StringContent(text, Encoding.UTF8, "application/json");
         // Names go out exactly as written. By default .NET would change BusinessShortCode to businessShortCode, and M-Pesa wouldn't accept that.
         else if (body is not null) request.Content = JsonContent.Create(body, options: JsonSerializerOptions.Default);
         headers(request.Headers);
@@ -80,6 +81,23 @@ internal static class ProviderCalls
     /// <summary>Compares secrets without giving away how much of a guess was right.</summary>
     public static bool SameSecret(string? given, string expected)
         => given is not null && CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
+
+    public static string Sign(string secret, string text, byte[] body)
+        => Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(text).Concat(body).ToArray()));
+
+    /// <summary>
+    /// For Wave and Stripe, which sign like this: t=1639081943,v1=abc,v1=def. There can be several signatures while a secret is being changed.
+    /// </summary>
+    /// <param name="between">What goes between the time and the body before signing.</param>
+    public static bool HasGoodSignature(string header, string secret, string between, byte[] body, TimeProvider clock)
+    {
+        var parts = header.Split(',', StringSplitOptions.TrimEntries);
+        var time = parts.FirstOrDefault(p => p.StartsWith("t=", StringComparison.Ordinal))?[2..];
+        if (!long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)) return false;
+        if (Math.Abs(clock.GetUtcNow().ToUnixTimeSeconds() - seconds) > 300) return false; // Someone may be replaying an old one.
+        var expected = Sign(secret, time + between, body);
+        return parts.Any(p => p.StartsWith("v1=", StringComparison.Ordinal) && SameSecret(p[3..], expected));
+    }
 
     public static string Basic(string user, string password) => Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password}"));
 

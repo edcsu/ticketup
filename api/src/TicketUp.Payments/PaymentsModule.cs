@@ -31,6 +31,7 @@ public static class PaymentsModule
                 case "mtn": Add<MtnProvider, MtnSettings>("Mtn", MtnSettings.Read); break;
                 case "airtel": Add<AirtelProvider, AirtelSettings>("Airtel", AirtelSettings.Read); break;
                 case "mpesa": Add<MpesaProvider, MpesaSettings>("Mpesa", MpesaSettings.Read); break;
+                case "stripe": Add<StripeProvider, StripeSettings>("Stripe", StripeSettings.Read); break;
                 default: throw new InvalidOperationException($"Unknown payment provider '{name}' in Payments:Providers.");
             }
         }

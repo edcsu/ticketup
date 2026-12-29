@@ -35,6 +35,7 @@ public static class Features
         new(PaymentProvider("Airtel"), "Buyers can pay with Airtel Money", false),
         new(PaymentProvider("Mpesa"), "Buyers can pay with M-Pesa", false),
         new(PaymentProvider("Paystack"), "Buyers can pay with Paystack", false),
+        new(PaymentProvider("Stripe"), "Buyers can pay with Stripe", false),
         new(PaymentProvider("Wave"), "Buyers can pay with Wave", false),
         new(NewOrders, "New ticket orders and waiting list joins", true),
         new(DocumentUpload, "New file uploads. Downloads always work", true),
