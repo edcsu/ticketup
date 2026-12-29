@@ -41,13 +41,11 @@ jobs:
       run: { working-directory: web }
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with: { package_json_file: web/package.json }
       - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm types
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run types
 
   browser:
     runs-on: ubuntu-latest
@@ -58,10 +56,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with: { global-json-file: api/global.json }
-      - uses: pnpm/action-setup@v6
-        with: { package_json_file: web/package.json }
       - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
       - name: Start the API
         run: |
           dotnet build api/src/TicketUp.Web
@@ -70,14 +66,14 @@ jobs:
       - name: Build and start the web app
         working-directory: web
         run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-          pnpm start > ../web.log 2>&1 &
-      - run: pnpm exec playwright install --with-deps chromium
+          npm ci
+          npm run build
+          npm start > ../web.log 2>&1 &
+      - run: npx playwright install --with-deps chromium
         working-directory: web
       - run: curl --retry 30 --retry-delay 2 --retry-connrefused --fail --silent --output /dev/null http://localhost:3000/api/v1/events
       - run: node demo/seed.mjs
-      - run: pnpm e2e
+      - run: npm run e2e
         working-directory: web
       - uses: actions/upload-artifact@v7
         if: failure()

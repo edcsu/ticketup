@@ -8,7 +8,7 @@ Sell event tickets, check people in, and pay organizers. Built for East Africa: 
 
 ## Try it
 
-You need the .NET SDK 10.0.4xx, Node 22, pnpm, and Docker (or your own Postgres 16).
+You need the .NET SDK 10.0.4xx, Node 22, and Docker (or your own Postgres 16).
 
 ```bash
 docker compose up -d                             # Postgres
@@ -16,7 +16,7 @@ docker compose up -d                             # Postgres
 cd api                                           # API on http://localhost:5080
 ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/TicketUp.Web --urls http://localhost:5080
 
-cd web && pnpm install && pnpm dev               # web app on http://localhost:3000, in a second terminal
+cd web && npm install && npm run dev             # web app on http://localhost:3000, in a second terminal
 
 node demo/seed.mjs                               # demo data, in a third terminal
 ```
@@ -151,13 +151,13 @@ export Storage__Provider=Azure Storage__Azure__ConnectionString="UseDevelopmentS
 
 ```bash
 cd api && dotnet test                            # needs Postgres
-cd web && pnpm lint && pnpm types
-cd web && pnpm e2e                               # needs both apps running. Takes about two minutes
+cd web && npm run lint && npm run types
+cd web && npm run e2e                            # needs both apps running. Takes about two minutes
 ```
 
-`pnpm e2e` clicks through everything from sign-up to payout. It needs a browser: `pnpm exec playwright install chromium`.
+`npm run e2e` clicks through everything from sign-up to payout. It needs a browser: `npx playwright install chromium`.
 
-If you change the API, start it and run `pnpm api-types` in `web/` to update the types.
+If you change the API, start it and run `npm run api-types` in `web/` to update the types.
 
 ## Before you go live
 
