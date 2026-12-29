@@ -39,6 +39,7 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Payments:Providers:0", "Mock");
         builder.UseSetting("Payments:PollMilliseconds", "100");
         builder.UseSetting("Ticketing:SweepMilliseconds", "200");
+        builder.UseSetting("Storage:CleanupMilliseconds", "100");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Error");
         builder.UseSetting("Serilog:MinimumLevel:Override:Microsoft", "Fatal");
         // Tests do a lot from one address, so limits are out of the way unless a test sets them.
