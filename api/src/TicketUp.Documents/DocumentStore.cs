@@ -15,6 +15,7 @@ namespace TicketUp.Documents;
 internal sealed class DocumentStore(DocumentsDbContext db, FileStorages storages, TimeProvider clock, ILogger<DocumentStore> logger)
 {
     private static readonly TimeSpan UploadTime = TimeSpan.FromHours(1);
+    private static readonly TimeSpan DeleteTime = TimeSpan.FromMinutes(5);
 
     public async Task<EventDocument> SaveAsync(EventDocument document, byte[] content, CancellationToken ct)
     {
@@ -39,7 +40,8 @@ internal sealed class DocumentStore(DocumentsDbContext db, FileStorages storages
     public async Task DeleteAsync(EventDocument document, CancellationToken ct)
     {
         document.State = FileState.Deleting;
-        document.NextCleanupAtUtc = clock.GetUtcNow().UtcDateTime;
+        // We remove it ourselves just below. The cleaner waits, or the two of us would clash.
+        document.NextCleanupAtUtc = clock.GetUtcNow().UtcDateTime + DeleteTime;
         await db.SaveChangesAsync(ct);
         await RemoveAsync(document, ct);
     }
@@ -55,7 +57,7 @@ internal sealed class DocumentStore(DocumentsDbContext db, FileStorages storages
         {
             logger.LogWarning(ex, "Could not delete the bytes of file {DocumentId}. It will be tried again.", document.Id);
             document.State = FileState.Deleting;
-            document.NextCleanupAtUtc = clock.GetUtcNow().UtcDateTime.AddMinutes(5);
+            document.NextCleanupAtUtc = clock.GetUtcNow().UtcDateTime + DeleteTime;
         }
         await db.SaveChangesAsync(ct);
     }

@@ -115,6 +115,25 @@ public class DocumentTests(TestApp app) : IClassFixture<TestApp>
     }
 }
 
+/// <summary>The cleaner runs nonstop here, so it gets every chance to trip over someone else's delete.</summary>
+public class BusyCleanerTests(BusyCleanerTests.BusyApp app) : IClassFixture<BusyCleanerTests.BusyApp>
+{
+    public class BusyApp : TestApp
+    {
+        public BusyApp() => Settings["Storage:CleanupMilliseconds"] = "1";
+    }
+
+    [Fact]
+    public async Task Replacing_a_cover_never_clashes_with_the_cleaner()
+    {
+        var owner = await app.NewPersonAsync();
+        var eventId = await app.NewEventAsync(owner, await owner.NewOrganizerAsync());
+        for (var i = 0; i < 40; i++)
+            await (await owner.Client.PutAsync($"/api/v1/events/{eventId}/cover", Files.Form(Files.Png, "a.png", "Everyone"))).ReadAsync<DocumentResponse>();
+        (await app.QueryAsync<long>($"select count(*) from documents.documents where event_id = '{eventId}'")).ShouldBe(1);
+    }
+}
+
 public class BrokenStorageTests(BrokenStorageTests.BrokenApp app) : IClassFixture<BrokenStorageTests.BrokenApp>
 {
     public class BrokenApp : TestApp
