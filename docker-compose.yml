@@ -1,0 +1,36 @@
+# Everything the API needs. Start with: docker compose up -d
+# File storage is optional: docker compose --profile s3 up -d (or --profile azure)
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ticketup
+      POSTGRES_PASSWORD: ticketup
+      POSTGRES_DB: ticketup
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ticketup"]
+      interval: 5s
+      retries: 10
+
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    profiles: [s3]
+    environment:
+      RUSTFS_ACCESS_KEY: ticketup
+      RUSTFS_SECRET_KEY: ticketup-secret
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["rustfs:/data"]
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    profiles: [azure]
+    command: azurite-blob --blobHost 0.0.0.0
+    ports: ["127.0.0.1:10000:10000"]
+    volumes: ["azurite:/data"]
+
+volumes:
+  postgres:
+  rustfs:
+  azurite:

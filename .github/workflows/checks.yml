@@ -1,0 +1,89 @@
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres: &postgres
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: ticketup, POSTGRES_PASSWORD: ticketup, POSTGRES_DB: ticketup }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U ticketup" --health-interval 5s --health-retries 10
+    defaults:
+      run: { working-directory: api }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: api/global.json }
+      - run: dotnet test --configuration Release
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run: { working-directory: web }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: web/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm types
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: api/global.json }
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: web/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: pnpm, cache-dependency-path: web/pnpm-lock.yaml }
+      - name: Start the API
+        run: |
+          dotnet build api/src/TicketUp.Web
+          dotnet run --no-build --project api/src/TicketUp.Web --urls http://localhost:5080 > api.log 2>&1 &
+        env: { ASPNETCORE_ENVIRONMENT: Development }
+      - name: Build and start the web app
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm start > ../web.log 2>&1 &
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: web
+      - run: curl --retry 30 --retry-delay 2 --retry-connrefused --fail --silent --output /dev/null http://localhost:3000/api/v1/events
+      - run: node demo/seed.mjs
+      - run: pnpm e2e
+        working-directory: web
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: what-went-wrong
+          path: |
+            api.log
+            web.log
+            web/test-results
