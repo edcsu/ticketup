@@ -62,8 +62,6 @@ internal sealed class PaymentWorker(IServiceScopeFactory scopes, IConfiguration 
 /// <summary>Sends refunds, one at a time, with retries. Ones that can't go through wait for an admin.</summary>
 internal sealed class RefundWorker(IServiceScopeFactory scopes, IConfiguration config, ILogger<RefundWorker> logger) : BackgroundService
 {
-    private const int MaxAttempts = 6;
-
     protected override async Task ExecuteAsync(CancellationToken stop)
     {
         var pause = TimeSpan.FromMilliseconds(config.GetValue("Payments:PollMilliseconds", 2000));
@@ -103,26 +101,15 @@ internal sealed class RefundWorker(IServiceScopeFactory scopes, IConfiguration c
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Refund {RefundId} failed.", refund.Id);
-            answer = new RefundAnswer(MoneyState.Failed, Problem: ex.Message);
+            // If they already took it, not hearing back changes nothing. Only a clear "it failed" means we may send it again.
+            answer = new RefundAnswer(refund.Status == RefundStatus.Sent ? MoneyState.Pending : MoneyState.Failed, Problem: ex.Message);
         }
 
-        refund.ProviderReference = answer.Reference ?? refund.ProviderReference;
-        refund.Problem = answer.Problem?[..Math.Min(answer.Problem.Length, 500)];
-        switch (answer.State)
-        {
-            case MoneyState.Succeeded:
-                refund.Finish(now);
-                break;
-            case MoneyState.Pending:
-                refund.Status = RefundStatus.Sent;
-                refund.NextAttemptAtUtc = now.AddMinutes(1);
-                break;
-            default:
-                refund.Attempts++;
-                refund.NextAttemptAtUtc = now.AddMinutes(Math.Pow(2, refund.Attempts));
-                if (!answer.CanRetry || refund.Attempts >= MaxAttempts) refund.Status = RefundStatus.NeedsAttention;
-                break;
-        }
+        // Cards can take two weeks. After that, a person should look.
+        if (answer.State == MoneyState.Pending && refund.HasWaited(TimeSpan.FromDays(16), now))
+            answer = answer with { State = MoneyState.Failed, Problem = $"{payment.Provider} took this refund but never confirmed it. Check there before you do anything.", CanRetry = false };
+
+        refund.Record(answer, now);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return true;
@@ -131,6 +118,34 @@ internal sealed class RefundWorker(IServiceScopeFactory scopes, IConfiguration c
 
 internal static class RefundExtensions
 {
+    private const int MaxAttempts = 6;
+
+    public static void Record(this Refund refund, RefundAnswer answer, DateTime now)
+    {
+        refund.ProviderReference = answer.Reference ?? refund.ProviderReference;
+        refund.Problem = answer.Problem?[..Math.Min(answer.Problem.Length, 500)];
+        switch (answer.State)
+        {
+            case MoneyState.Succeeded:
+                refund.Finish(now);
+                break;
+            case MoneyState.Pending:
+                if (refund.Status != RefundStatus.Sent || refund.SentAtUtc is null) refund.SentAtUtc = now;
+                refund.Status = RefundStatus.Sent;
+                // Some take days. Ask often at first, then a few times a day.
+                refund.NextAttemptAtUtc = now.AddMinutes(Math.Clamp((now - refund.SentAtUtc!.Value).TotalMinutes / 4, 1, 360));
+                break;
+            default:
+                refund.Attempts++;
+                refund.NextAttemptAtUtc = now.AddMinutes(Math.Pow(2, refund.Attempts));
+                refund.Status = !answer.CanRetry || refund.Attempts >= MaxAttempts ? RefundStatus.NeedsAttention : RefundStatus.Pending;
+                break;
+        }
+    }
+
+    public static bool HasWaited(this Refund refund, TimeSpan time, DateTime now)
+        => refund.Status == RefundStatus.Sent && refund.SentAtUtc is { } sent && now - sent > time;
+
     public static void Finish(this Refund refund, DateTime now)
     {
         refund.Status = RefundStatus.Done;

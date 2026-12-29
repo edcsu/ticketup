@@ -208,6 +208,11 @@ namespace TicketUp.Payments.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("provider_reference");
 
+                    b.Property<string>("Receipt")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("receipt");
+
                     b.Property<string>("RedirectUrl")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
@@ -436,6 +441,10 @@ namespace TicketUp.Payments.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("reason");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at_utc");
 
                     b.Property<string>("Status")
                         .IsRequired()

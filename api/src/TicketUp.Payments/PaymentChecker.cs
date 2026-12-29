@@ -11,8 +11,11 @@ internal sealed class PaymentChecker(PaymentsDbContext db, ProviderList provider
 {
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(24);
 
-    public async Task CheckAsync(Guid paymentId, CancellationToken ct)
+    /// <param name="evenIfFailed">Set for callbacks. A buyer may still pay after we gave up on a payment.</param>
+    public async Task CheckAsync(Guid paymentId, CancellationToken ct, bool evenIfFailed = false)
     {
+        bool IsOpen(Payment p) => p.Status is PaymentStatus.Pending or PaymentStatus.Abandoned || (evenIfFailed && p.Status == PaymentStatus.Failed);
+
         var payment = await db.Payments.AsNoTracking().SingleAsync(p => p.Id == paymentId, ct);
         if (!IsOpen(payment)) return;
 
@@ -24,6 +27,10 @@ internal sealed class PaymentChecker(PaymentsDbContext db, ProviderList provider
         payment = await db.Payments.SingleAsync(p => p.Id == paymentId, ct);
         if (!IsOpen(payment)) return; // Someone else recorded it while we were asking.
 
+        // It failed before and there is still no money, so nothing changes.
+        if (payment.Status == PaymentStatus.Failed && answer.State != MoneyState.Succeeded) return;
+
+        payment.Receipt = answer.Receipt ?? payment.Receipt;
         var now = clock.GetUtcNow().UtcDateTime;
         var age = now - payment.CreatedAtUtc;
         switch (answer.State)
@@ -56,6 +63,4 @@ internal sealed class PaymentChecker(PaymentsDbContext db, ProviderList provider
         await tx.CommitAsync(ct);
         if (!IsOpen(payment)) await live.OrderChangedAsync(payment.BuyerId, payment.OrderId);
     }
-
-    private static bool IsOpen(Payment payment) => payment.Status is PaymentStatus.Pending or PaymentStatus.Abandoned;
 }

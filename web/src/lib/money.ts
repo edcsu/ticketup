@@ -1,6 +1,6 @@
-// Amounts are whole numbers in the smallest unit. UGX has no cents, the others do.
-export const currencies = ["UGX", "KES", "USD"]
-const decimals = (currency: string) => (currency === "UGX" ? 0 : 2)
+// Amounts are whole numbers in the smallest unit. UGX and XOF have no cents, the others do.
+export const currencies = ["UGX", "KES", "USD", "XOF"]
+const decimals = (currency: string) => (["UGX", "XOF"].includes(currency) ? 0 : 2)
 
 export function money(amount: number, currency: string) {
   const value = Math.abs(amount) / 10 ** decimals(currency)

@@ -70,7 +70,9 @@ Settings live in `api/src/TicketUp.Web/appsettings.json`. Set them with environm
 | `ConnectionStrings:Database` | Postgres |
 | `Web:BaseUrl` | The web app's address, used in emails |
 | `Admin:Email`, `Admin:Password` | The first admin, made on first start |
-| `Payments:Providers` | Which providers to load. `Mock` is on in Development and refuses to start in Production |
+| `Payments:Providers` | Which providers to load. `Mock` is on in Development and refuses to start in Production. See below for the real ones |
+| `Payments:CallbackBaseUrl` | Where providers send callbacks. Uses `Web:BaseUrl` if you leave it out |
+| `Notifications:Sms:Provider` | `Mock` (default) or `AfricasTalking` |
 | `Payments:FeeBasisPoints` | Your fee. 100 is 1% |
 | `Storage:Provider` | `Database` (default), `S3` or `Azure` |
 | `RateLimits` | Requests allowed per person, or per address when signed out |
@@ -83,6 +85,46 @@ The web app has these:
 | `API_URL` | Where the API is. **Set it when you build**, because Next.js fixes it into the build |
 | `HOST`, `PORT` | Where to listen. The default is `localhost:3000` |
 | `BEHIND_PROXY` | Set to `true` when your own proxy sits in front and sets `X-Forwarded-For` |
+
+### Taking real payments
+
+The mock is the default and needs no keys. To add a real provider:
+
+1. List it in `Payments:Providers` and set its keys. If one is missing, the app stops and tells you which.
+2. Turn on its flag on the admin feature flags page. Buyers don't see it before that.
+3. Give the provider your callback address, if it asks for one.
+
+```bash
+export Payments__Providers__1=Paystack Payments__Paystack__SecretKey=sk_test_...
+```
+
+| Provider | Currencies | Settings under `Payments:<name>` | Callback |
+|---|---|---|---|
+| `Paystack` | KES, USD | `SecretKey` | `/webhooks/paystack` |
+| `Flutterwave` | UGX, KES, USD, XOF | `SecretKey`, `WebhookHash` (this is their v3 API) | `/webhooks/flutterwave` |
+| `Wave` | XOF | `ApiKey`, `WebhookSecret` (pick "signing secret"). `SigningSecret` if your key uses request signing, `Currency` | `/webhooks/wave` |
+| `Mtn` | UGX | `Collection:SubscriptionKey`, `Collection:ApiUser`, `Collection:ApiKey`. For refunds, the same three under `Disbursement` | sent with each payment |
+| `Airtel` | UGX | `ClientId`, `ClientSecret` | `/webhooks/airtel` |
+| `Mpesa` | KES, whole shillings | `ConsumerKey`, `ConsumerSecret`, `ShortCode`, `PassKey`, `CallbackKey` (any long random text). `TillNumber` for a till. For refunds, `Initiator` and `SecurityCredential` | sent with each payment |
+
+MTN, Airtel and M-Pesa use their test systems until you set `BaseUrl`. For MTN also set `TargetEnvironment`. Your provider gives you both when you go live. Production refuses test keys and test addresses.
+
+Good to know:
+
+- MTN's test system only takes euros, so UGX 5,000 shows up there as EUR 5000.
+- Wave only works when `Web:BaseUrl` starts with `https`.
+- Providers can't reach `localhost`. Without callbacks the app still checks payments by itself, but M-Pesa refunds do need them.
+- Airtel, Wave and M-Pesa refunds only cover a whole payment. Part refunds go to the admin list, to be paid by hand.
+- Flutterwave needs part refunds switched on in its dashboard.
+
+### Sending real texts
+
+```bash
+export Notifications__Sms__Provider=AfricasTalking \
+  Notifications__Sms__AfricasTalking__Username=sandbox Notifications__Sms__AfricasTalking__ApiKey=...
+```
+
+Add `SenderId` if you have an approved one. Texts cost money, so they also need the `Notifications.Sms` flag on. The sandbox only shows texts in Africa's Talking's simulator.
 
 ### Storing files somewhere else
 
@@ -117,7 +159,8 @@ If you change the API, start it and run `pnpm api-types` in `web/` to update the
 
 ## Before you go live
 
-- **Real payments aren't built yet.** Flutterwave, MTN, Airtel, M-Pesa and Stripe come next, along with real email and SMS.
+- **Try each payment provider on its test system first.** They have only been tested against stand-in servers so far. Take extra care with Airtel: its docs need a login, so that one follows what other published clients do.
+- **Emails aren't really sent yet.** They only show on the development page. Password resets and invites need them.
 - Holding money for organizers may need a licence. Check the rules where you operate.
 - Cookies are protected by keys kept unencrypted in the database. Anyone who can read the database could use them, so guard it, or encrypt the keys.
 - Use HTTPS. Phones won't open the camera for scanning without it.

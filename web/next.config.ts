@@ -21,10 +21,12 @@ const nextConfig: NextConfig = {
   rewrites: async () => [
     { source: "/api/:path*", destination: `${api}/api/:path*` },
     { source: "/hubs/:path*", destination: `${api}/hubs/:path*` },
+    // Payment providers call these.
+    { source: "/webhooks/:path*", destination: `${api}/webhooks/:path*` },
   ],
   headers: async () => [
     {
-      source: "/((?!api/|hubs/).*)",
+      source: "/((?!api/|hubs/|webhooks/).*)",
       headers: [
         { key: "Content-Security-Policy", value: contentRules },
         { key: "X-Content-Type-Options", value: "nosniff" },

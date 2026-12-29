@@ -28,6 +28,9 @@ internal sealed class Payment : Entity
     /// <summary>The provider's own ID for this payment.</summary>
     public string? ProviderReference { get; set; }
 
+    /// <summary>The provider's number for the money itself. Some need it to pay back.</summary>
+    public string? Receipt { get; set; }
+
     [AuditIgnore]
     public string? RedirectUrl { get; set; }
     public string? Problem { get; set; }
@@ -52,6 +55,9 @@ internal sealed class Refund : Entity
 
     [AuditIgnore]
     public DateTime NextAttemptAtUtc { get; set; }
+
+    /// <summary>When the provider took it. We wait for its answer from here.</summary>
+    public DateTime? SentAtUtc { get; set; }
     public string? ProviderReference { get; set; }
     public string? Problem { get; set; }
 
@@ -152,6 +158,7 @@ internal sealed class PaymentsDbContext(DbContextOptions<PaymentsDbContext> opti
             b.Property(x => x.Currency).HasMaxLength(3);
             b.Property(x => x.Phone).HasMaxLength(20);
             b.Property(x => x.ProviderReference).HasMaxLength(200);
+            b.Property(x => x.Receipt).HasMaxLength(100);
             b.Property(x => x.RedirectUrl).HasMaxLength(2000);
             b.Property(x => x.Problem).HasMaxLength(500);
             b.HasIndex(x => new { x.Provider, x.ProviderReference }).IsUnique();

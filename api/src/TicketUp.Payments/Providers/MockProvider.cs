@@ -18,6 +18,8 @@ internal sealed class MockProvider(PaymentsDbContext db, TimeProvider clock, ICo
         new("mock-phone", "Test phone prompt", CheckoutKind.Phone, [.. Money.Currencies])
     ];
 
+    public string? ChooseReference(Payment payment) => null;
+
     public async Task<StartedPayment> StartAsync(PaymentStart start, CancellationToken ct)
     {
         var charge = new MockCharge
@@ -53,9 +55,9 @@ internal sealed class MockProvider(PaymentsDbContext db, TimeProvider clock, ICo
 
     public Task<RefundAnswer> GetRefundStatusAsync(Refund refund, Payment payment, CancellationToken ct) => RefundAsync(refund, payment, ct);
 
-    public async Task<string?> ReadCallbackAsync(HttpRequest request, CancellationToken ct)
+    public async Task<Callback?> ReadCallbackAsync(HttpRequest request, CancellationToken ct)
     {
-        try { return (await JsonSerializer.DeserializeAsync<MockCallback>(request.Body, JsonSerializerOptions.Web, ct))?.Reference; }
+        try { return (await JsonSerializer.DeserializeAsync<MockCallback>(request.Body, JsonSerializerOptions.Web, ct))?.Reference is { } reference ? new Callback(reference) : null; }
         catch (JsonException) { return null; }
     }
 
