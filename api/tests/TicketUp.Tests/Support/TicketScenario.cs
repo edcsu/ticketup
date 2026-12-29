@@ -1,6 +1,6 @@
 using System.Net.Http.Json;
-using MediatR;
 using Microsoft.Extensions.DependencyInjection;
+using TicketUp.Payments;
 using TicketUp.Payments.Contracts;
 using TicketUp.Ticketing;
 using TicketUp.Ticketing.Endpoints;
@@ -31,11 +31,21 @@ public static class TicketScenario
         return order;
     }
 
-    /// <summary>Pretends a provider confirmed a payment for this order.</summary>
-    public static async Task MoneyArrivesAsync(this TestApp app, OrderResponse order, Guid? paymentId = null)
+    /// <summary>Saves a finished payment for this order, as if the provider had just confirmed it.</summary>
+    public static async Task MoneyArrivesAsync(this TestApp app, OrderResponse order)
     {
         await using var scope = app.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IPublisher>().Publish(new PaymentSucceeded(paymentId ?? Guid.NewGuid(), order.Id, order.Total, order.Currency));
+        var db = scope.ServiceProvider.GetRequiredService<PaymentsDbContext>();
+        var reference = $"mock_{Guid.NewGuid():N}";
+        db.MockCharges.Add(new MockCharge { Reference = reference, Amount = order.Total, Currency = order.Currency, Outcome = MockOutcome.Approve });
+        var payment = new Payment
+        {
+            OrderId = order.Id, EventId = order.EventId, Provider = "Mock", Method = "mock", ProviderReference = reference,
+            Amount = order.Total, Currency = order.Currency, Status = PaymentStatus.Succeeded, SucceededAtUtc = app.Clock.GetUtcNow().UtcDateTime
+        };
+        payment.Raise(new PaymentSucceeded(payment.Id, order.Id, order.Total, order.Currency));
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync();
     }
 
     public static Task UntilStatusAsync(this Person buyer, Guid orderId, OrderStatus status)

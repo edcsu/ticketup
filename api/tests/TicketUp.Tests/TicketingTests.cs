@@ -155,13 +155,15 @@ public class TicketingTests(TicketingTests.FastApp app) : IClassFixture<Ticketin
         var buyer = await app.NewPersonAsync();
         var order = await buyer.OrderAsync(await buyer.HoldAsync(eventId, (type, 3)));
         await app.MoneyArrivesAsync(order);
+        await buyer.UntilStatusAsync(order.Id, OrderStatus.Completed);
         await app.MoneyArrivesAsync(order); // A second payment for the same order.
+        await (await app.AdminAsync()).UntilRefundAsync(order.Id, Payments.RefundStatus.Done);
 
         var paid = await buyer.OrderAsync(order.Id);
         paid.Status.ShouldBe(OrderStatus.Completed);
         paid.Tickets.Count.ShouldBe(3);
         paid.Tickets.Sum(t => t.PricePaid).ShouldBe(30_003);
-        (await app.QueryAsync<long>($"select count(*) from ticketing.outbox_messages where type like '%PaymentNotNeeded' and payload->>'OrderId' = '{order.Id}'")).ShouldBe(1);
+        (await app.QueryAsync<long>($"select count(*) from payments.refunds where order_id = '{order.Id}'")).ShouldBe(1);
     }
 
     [Fact]
@@ -195,6 +197,7 @@ public class TicketingTests(TicketingTests.FastApp app) : IClassFixture<Ticketin
         var (buyer, waiting) = (await app.NewPersonAsync(), await app.NewPersonAsync());
         var order = await buyer.OrderAsync(await buyer.HoldAsync(eventId, (type, 2)));
         await app.MoneyArrivesAsync(order);
+        await buyer.UntilStatusAsync(order.Id, OrderStatus.Completed);
         await (await waiting.TryJoinAsync(eventId, type)).ShouldBeAsync(204);
 
         var ticket = (await buyer.OrderAsync(order.Id)).Tickets[0].Id;
@@ -214,11 +217,12 @@ public class TicketingTests(TicketingTests.FastApp app) : IClassFixture<Ticketin
         var people = await app.CrowdAsync(3);
         var paid = await people[0].OrderAsync(await people[0].HoldAsync(eventId, (type, 1)));
         await app.MoneyArrivesAsync(paid);
+        await people[0].UntilStatusAsync(paid.Id, OrderStatus.Completed);
         var held = await people[1].OrderAsync(await people[1].HoldAsync(eventId, (type, 2)));
         await (await people[2].TryJoinAsync(eventId, type)).ShouldBeAsync(204);
 
         await (await owner.Client.PostAsync($"/api/v1/events/{eventId}/cancel", null)).ShouldBeAsync(204);
-        await people[0].UntilStatusAsync(paid.Id, OrderStatus.Refunding);
+        await people[0].UntilStatusAsync(paid.Id, OrderStatus.Refunded);
         await people[1].UntilStatusAsync(held.Id, OrderStatus.Cancelled);
         (await people[2].StatusAsync(eventId)).Waiting.ShouldBeEmpty();
         await (await (await app.NewPersonAsync()).TryHoldAsync(eventId, (type, 1))).ProblemAsync(409);
@@ -227,7 +231,7 @@ public class TicketingTests(TicketingTests.FastApp app) : IClassFixture<Ticketin
 
         // Money that arrives after the cancellation goes straight back.
         await app.MoneyArrivesAsync(held);
-        (await people[1].OrderAsync(held.Id)).Status.ShouldBe(OrderStatus.Refunding);
+        await people[1].UntilStatusAsync(held.Id, OrderStatus.Refunded);
     }
 
     [Fact]
@@ -279,7 +283,7 @@ public class HoldTimeTests(TicketingTests.FastApp app) : IClassFixture<Ticketing
         app.Clock.Advance(TimeSpan.FromMinutes(31));
         await slow.UntilStatusAsync(lucky.Id, OrderStatus.Expired);
         await app.MoneyArrivesAsync(lucky);
-        (await slow.OrderAsync(lucky.Id)).Status.ShouldBe(OrderStatus.Completed);
+        await slow.UntilStatusAsync(lucky.Id, OrderStatus.Completed);
 
         // This time someone else took the seat, so the money goes back.
         var other = await app.NewEventAsync(owner, await owner.NewOrganizerAsync());
@@ -290,7 +294,7 @@ public class HoldTimeTests(TicketingTests.FastApp app) : IClassFixture<Ticketing
         await slow.UntilStatusAsync(unlucky.Id, OrderStatus.Expired);
         await Wait.UntilAsync(async () => (await quick.StatusAsync(other)).OpenOrderId is not null, "the next person to get the seat");
         await app.MoneyArrivesAsync(unlucky);
-        (await slow.OrderAsync(unlucky.Id)).Status.ShouldBe(OrderStatus.Refunding);
+        await slow.UntilStatusAsync(unlucky.Id, OrderStatus.Refunded);
         (await app.QueryAsync<long>($"select count(*) from ticketing.tickets where order_id = '{unlucky.Id}'")).ShouldBe(0);
     }
 }

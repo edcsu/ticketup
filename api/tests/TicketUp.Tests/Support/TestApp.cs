@@ -36,6 +36,9 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Admin:Email", AdminEmail);
         builder.UseSetting("Admin:Password", Password);
         builder.UseSetting("Outbox:PollMilliseconds", "50");
+        builder.UseSetting("Payments:Providers:0", "Mock");
+        builder.UseSetting("Payments:PollMilliseconds", "100");
+        builder.UseSetting("Ticketing:SweepMilliseconds", "200");
         builder.UseSetting("Serilog:MinimumLevel:Default", "Error");
         builder.UseSetting("Serilog:MinimumLevel:Override:Microsoft", "Fatal");
         // Tests do a lot from one address, so limits are out of the way unless a test sets them.
@@ -48,6 +51,8 @@ public class TestApp : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<TimeProvider>(Clock);
             // Tests move the clock by weeks, and people should stay signed in.
             services.Configure<BearerTokenOptions>(IdentityConstants.BearerScheme, o => o.BearerTokenExpiration = TimeSpan.FromDays(3650));
+            // Slow hashing protects real passwords. Tests don't need that.
+            services.Configure<PasswordHasherOptions>(o => o.IterationCount = 1000);
             ConfigureTestServices(services);
         });
     }
