@@ -1,0 +1,16 @@
+<!-- Not in TicketUp.slnx on purpose. Building this needs the Aspire tool, and Aspire is optional here. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>ticketup-apphost</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" />
+    <!-- Aspire 17.0.2 brings in 18.1.0, which has a security hole. Remove this once Aspire asks for a newer one. -->
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+</Project>

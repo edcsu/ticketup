@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/TicketUp.AppHost/TicketUp.AppHost.csproj"
+  }
+}

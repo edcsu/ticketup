@@ -47,6 +47,29 @@ jobs:
       - run: npm run lint
       - run: npm run types
 
+  aspire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run: { working-directory: api }
+    env: { ASPIRE_CLI_TELEMETRY_OPTOUT: true }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { global-json-file: api/global.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: dotnet tool restore
+      - run: dotnet aspire run --detach --non-interactive
+      - name: Events load through the web app
+        run: curl --retry 60 --retry-delay 2 --retry-all-errors --fail --silent --show-error --output /dev/null http://localhost:3000/api/v1/events
+      - run: dotnet aspire stop --non-interactive
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: aspire-logs
+          path: ~/.aspire/logs
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20

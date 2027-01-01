@@ -24,7 +24,8 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
 
-services.AddSerilog((_, log) => log.ReadFrom.Configuration(config).Enrich.FromLogContext());
+services.AddSerilog((_, log) => log.ReadFrom.Configuration(config).Enrich.FromLogContext().HidePrivateAddresses().AlsoSendToDashboard(config));
+services.AddTelemetry(config);
 services.AddSingleton(TimeProvider.System);
 services.AddHttpContextAccessor();
 services.AddScoped<ICurrentUser, HttpCurrentUser>();
