@@ -31,6 +31,13 @@ public class WebBasicsTests(TestApp app) : IClassFixture<TestApp>
         => (await (await app.CreateClient().GetAsync(url)).ProblemAsync(status)).ShouldContain("traceId");
 
     [Fact]
+    public async Task Replies_list_the_versions_we_support()
+    {
+        var response = await app.CreateClient().GetAsync("/api/v1/features");
+        response.Headers.GetValues("api-supported-versions").ShouldBe(["1"]);
+    }
+
+    [Fact]
     public async Task Unknown_version_is_not_found()
         => await (await app.CreateClient().GetAsync("/api/v9/features")).ShouldBeAsync(404);
 

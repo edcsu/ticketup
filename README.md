@@ -21,6 +21,23 @@ cd web && npm install && npm run dev             # web app on http://localhost:3
 node demo/seed.mjs                               # demo data, in a third terminal
 ```
 
+### Or start it all with Aspire
+
+[Aspire](https://aspire.dev) starts Postgres, the API and the web app with one command. You also get a dashboard with logs, traces and numbers.
+
+```bash
+cd api
+dotnet tool restore                              # gets the Aspire tool, once
+dotnet aspire run                                # shows a link to the dashboard
+```
+
+- Stop the other way first. Both use ports 5080 and 3000.
+- For demo data, press start next to `demo-data` on the dashboard.
+- Aspire's Postgres keeps its own data, apart from the Docker Compose one.
+- To use your own Postgres, set `ConnectionStrings__Database` first. Then you don't need Docker.
+
+### Look around
+
 Everyone in the demo has the password `demo-password`:
 
 | Sign in as | To see |
@@ -72,6 +89,7 @@ Settings live in `api/src/TicketUp.Web/appsettings.json`. Set them with environm
 | `Admin:Email`, `Admin:Password` | The first admin, made on first start |
 | `Payments:Providers` | Which providers to load. `Mock` is on in Development and refuses to start in Production. See below for the real ones |
 | `Payments:CallbackBaseUrl` | Where providers send callbacks. Uses `Web:BaseUrl` if you leave it out |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Where to send logs, traces and numbers. Nothing is sent if you leave it out. Aspire sets it for you |
 | `Notifications:Sms:Provider` | `Mock` (default) or `AfricasTalking` |
 | `Payments:FeeBasisPoints` | Your fee. 100 is 1% |
 | `Storage:Provider` | `Database` (default), `S3` or `Azure` |
